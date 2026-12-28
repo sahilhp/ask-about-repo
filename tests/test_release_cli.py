@@ -1,53 +1,35 @@
+import asyncio
 import subprocess
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 
 DEMO_HISTORY = {
-    "2026-03-14": [
-        "Decision: Use SQLite as our primary database.",
-        "Effective date: 2026-01-10",
-        "Reason: Keep local development self-contained without a separate database server.",
-        "Source: docs/adr/0001-use-sqlite.md",
-    ],
-    "2026-03-15": [
-        "Decision: Use PostgreSQL as our primary database.",
-        "Effective date: 2026-03-15",
-        "Reason: Support concurrent background workers.",
-        "Source: docs/adr/0002-use-postgresql.md",
-    ],
+    "2026-03-14": {
+        "decision": "Use SQLite as our primary database.",
+        "effective_date": "2026-01-10",
+        "reason": "Keep local development self-contained without a separate database server.",
+        "source": "docs/adr/0001-use-sqlite.md",
+    },
+    "2026-03-15": {
+        "decision": "Use PostgreSQL as our primary database.",
+        "effective_date": "2026-03-15",
+        "reason": "Support concurrent background workers.",
+        "source": "docs/adr/0002-use-postgresql.md",
+    },
 }
-MYSQL_ANSWER = [
-    "Decision: Use MySQL as our primary database.",
-    "Effective date: 2026-01-20",
-    "Reason: Use the database supported by our hosting provider.",
-    "Source: docs/adr/0001-use-mysql.md",
-]
+MYSQL_ANSWER = {
+    "decision": "Use MySQL as our primary database.",
+    "effective_date": "2026-01-20",
+    "reason": "Use the database supported by our hosting provider.",
+    "source": "docs/adr/0001-use-mysql.md",
+}
 
 
-def test_installed_cli_keeps_dated_decisions_in_the_active_checkout(tmp_path, ask_repo):
-    demo = Path(__file__).resolve().parents[1]
-    mysql = tmp_path / "mysql-checkout"
-    mysql.mkdir()
-    subprocess.run(["git", "init", "--quiet", mysql], check=True)
-    records = mysql / "docs" / "adr"
-    records.mkdir(parents=True)
-    (records / "0001-use-mysql.md").write_text(
-        "# Demo ADR: Adopt MySQL\n\n"
-        "Topic: database\n"
-        "Effective date: 2026-01-20\n\n"
-        "## Decision\n\nUse MySQL as our primary database.\n\n"
-        "## Reason\n\nUse the database supported by our hosting provider.\n",
-        encoding="utf-8",
-    )
-    (records / "0002-use-celery.md").write_text(
-        "# Demo ADR: Choose Celery\n\n"
-        "Topic: task queue\n"
-        "Effective date: 2026-01-20\n\n"
-        "## Decision\n\nUse Celery for background jobs.\n",
-        encoding="utf-8",
-    )
+def test_installed_cli_keeps_dated_decisions_in_the_active_checkout(
+    decision_checkouts, ask_repo
+):
+    demo, mysql = decision_checkouts
 
     mysql_history = dict.fromkeys(DEMO_HISTORY, MYSQL_ANSWER)
     for checkout, history in [
@@ -59,7 +41,12 @@ def test_installed_cli_keeps_dated_decisions_in_the_active_checkout(tmp_path, as
             answer = ask_repo(checkout, "database", "--as-of", query_date)
             assert answer.returncode == 0, answer.stderr
             assert answer.stderr == ""
-            assert answer.stdout.splitlines() == expected, (checkout, query_date)
+            assert answer.stdout.splitlines() == [
+                f"Decision: {expected['decision']}",
+                f"Effective date: {expected['effective_date']}",
+                f"Reason: {expected['reason']}",
+                f"Source: {expected['source']}",
+            ], (checkout, query_date)
 
     answer = ask_repo(mysql, "task queue", "--as-of", "2026-03-15")
     assert answer.returncode == 0, answer.stderr
@@ -187,3 +174,65 @@ def test_undated_query_uses_today(tmp_path, ask_repo):
         "Reason: Reason not recorded",
         "Source: docs/adr/postgresql.md",
     ]
+
+
+def test_installed_mcp_keeps_dated_decisions_in_the_launch_checkout(
+    decision_checkouts, mcp_session
+):
+    demo, mysql = decision_checkouts
+
+    async def assert_history(session, history):
+        for query_date, expected in history.items():
+            answer = await session.call_tool(
+                "lookup_decision", {"topic": "database", "as_of": query_date}
+            )
+            assert not answer.isError, answer.content
+            assert answer.structuredContent == expected, query_date
+
+    async def lookup():
+        async with mcp_session(demo) as demo_session:
+            await assert_history(demo_session, DEMO_HISTORY)
+            async with mcp_session(mysql) as mysql_session:
+                await assert_history(
+                    mysql_session, dict.fromkeys(DEMO_HISTORY, MYSQL_ANSWER)
+                )
+                await assert_history(demo_session, DEMO_HISTORY)
+
+    asyncio.run(lookup())
+
+
+def test_installed_mcp_rejects_a_checkout_argument(decision_checkouts, mcp_session):
+    demo, mysql = decision_checkouts
+
+    async def lookup():
+        async with mcp_session(demo) as session:
+            answer = await session.call_tool(
+                "lookup_decision",
+                {"topic": "database", "as_of": "2026-03-14", "checkout": str(mysql)},
+            )
+            assert answer.isError, answer.content
+            assert answer.structuredContent is None
+            tools = (await session.list_tools()).tools
+            schema = tools[0].inputSchema
+            assert set(schema["properties"]) == {"topic", "as_of"}
+            assert schema["required"] == ["topic"]
+            assert schema["additionalProperties"] is False
+
+    asyncio.run(lookup())
+
+
+def test_installed_mcp_does_not_coerce_a_date_string_to_an_omitted_date(
+    decision_checkouts, mcp_session
+):
+    demo, _ = decision_checkouts
+
+    async def lookup():
+        async with mcp_session(demo) as session:
+            return await session.call_tool(
+                "lookup_decision", {"topic": "database", "as_of": "null"}
+            )
+
+    answer = asyncio.run(lookup())
+
+    assert answer.isError, answer.content
+    assert "Use a valid calendar date in YYYY-MM-DD format." in answer.content[0].text

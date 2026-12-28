@@ -43,11 +43,21 @@ its working directory inside the Git checkout you want to query. If your client
 needs an absolute command path, use the path reported by
 `command -v ask-repo-mcp` after installation.
 
-Ask the agent to look up the `database` decision. It can call `lookup_decision`
-with `{"topic": "database"}` to get the decision in effect today. The tool
-returns `decision`, `effective_date` in YYYY-MM-DD format, `reason` (or `null`
-when the record has no reason), and `source` relative to the checkout root.
-Lookups use local ADRs and work offline without API keys once installed.
+Call `lookup_decision` with a required `topic` string and an optional `as_of`
+date in YYYY-MM-DD format. Omit `as_of` to look up the decision in effect today.
+Launch a separate server from each checkout you want to query.
+
+This dated call returns the SQLite decision from the demo checkout.
+
+```json
+{"topic": "database", "as_of": "2026-03-14"}
+```
+
+A successful lookup returns `decision`, `effective_date` in YYYY-MM-DD format,
+`reason` (or `null` when the record has no reason), and `source` relative to the
+checkout root. If the lookup fails, the tool returns an MCP error result with a
+diagnostic. Lookups use local ADRs and work offline without API keys once
+installed.
 
 ## Run the checks
 
