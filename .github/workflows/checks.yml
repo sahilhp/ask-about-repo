@@ -1,0 +1,30 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: "3.12"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.10.2"
+      - name: Install the locked project
+        run: uv sync --locked --no-editable
+      - name: Lint
+        run: uv run --no-sync ruff check
+      - name: Check formatting
+        run: uv run --no-sync ruff format --check
+      - name: Test the installed CLI and MCP server
+        run: uv run --no-sync pytest
