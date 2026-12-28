@@ -1,11 +1,32 @@
 # Ask About Repo
 
-Ask what your repo decided, why, and when. Follow every answer back to its source.
+Ask About Repo looks up engineering decisions recorded in a Git checkout. It
+shows the decision in effect today, its effective date, the recorded reason,
+and the source architecture decision record (ADR).
 
-Ask About Repo is a planned CLI for exploring engineering decisions in individual Git repositories. It will read architecture decision records, answer questions about what was in effect on a given date, and cite the records behind its answers.
-
-Planned usage from inside a Git repository:
+Install the command from this project's checkout with [uv](https://docs.astral.sh/uv/).
+Python 3.11 or later and Git are required.
 
 ```bash
-ask-repo "Why did we switch to PostgreSQL?"
+uv tool install .
+```
+
+Run the command from this checkout or any of its subdirectories to try the
+sample SQLite ADR.
+
+```bash
+ask-repo database
+```
+
+The command reads Markdown from `docs/adr/` in the active Git checkout. Once
+installed, lookups work offline and require no API keys or CI configuration.
+Use the [demo ADR](docs/adr/0001-use-sqlite.md) as a starting point for a record in
+your own checkout.
+
+Run the local checks with:
+
+```bash
+uv run --locked ruff check
+uv run --locked ruff format --check
+uv run --locked pytest
 ```

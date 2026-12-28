@@ -1,0 +1,23 @@
+[project]
+name = "ask-about-repo"
+version = "0.1.0"
+description = "Look up decisions recorded in a Git checkout."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.10,<3",
+    "typer>=0.15,<1",
+]
+
+[project.scripts]
+ask-repo = "ask_about_repo.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.11,<1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
