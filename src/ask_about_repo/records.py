@@ -9,6 +9,7 @@ from markdown_it import MarkdownIt
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 ADR_DIRECTORY = Path("docs/adr")
+DATE_INPUT_GUIDANCE = "Use a valid calendar date in YYYY-MM-DD format."
 METADATA_FIELDS = ("Topic", "Effective date", "Supersedes")
 RECORD_SECTIONS = ("Decision", "Reason")
 MARKDOWN = MarkdownIt("commonmark")

@@ -221,18 +221,52 @@ def test_installed_mcp_rejects_a_checkout_argument(decision_checkouts, mcp_sessi
     asyncio.run(lookup())
 
 
-def test_installed_mcp_does_not_coerce_a_date_string_to_an_omitted_date(
+def test_installed_mcp_returns_the_cited_decision_when_the_reason_is_unrecorded(
     decision_checkouts, mcp_session
+):
+    _, mysql = decision_checkouts
+
+    async def lookup():
+        async with mcp_session(mysql) as session:
+            (tool,) = (await session.list_tools()).tools
+            reason_schema = tool.outputSchema["properties"]["reason"]
+            assert (
+                "null when the reason was not recorded" in reason_schema["description"]
+            )
+            return await session.call_tool(
+                "lookup_decision", {"topic": "task queue", "as_of": "2026-03-15"}
+            )
+
+    answer = asyncio.run(lookup())
+
+    assert not answer.isError, answer.content
+    assert answer.structuredContent == {
+        "decision": "Use Celery for background jobs.",
+        "effective_date": "2026-01-20",
+        "reason": None,
+        "source": "docs/adr/0002-use-celery.md",
+    }
+
+
+@pytest.mark.parametrize("query_date", ["null", "2026-02-30", "20260314", 20260314])
+def test_installed_mcp_explains_how_to_correct_an_invalid_date(
+    decision_checkouts, mcp_session, ask_repo, query_date
 ):
     demo, _ = decision_checkouts
 
     async def lookup():
         async with mcp_session(demo) as session:
             return await session.call_tool(
-                "lookup_decision", {"topic": "database", "as_of": "null"}
+                "lookup_decision", {"topic": "database", "as_of": query_date}
             )
 
     answer = asyncio.run(lookup())
+    cli = ask_repo(demo, "database", "--as-of", str(query_date))
 
     assert answer.isError, answer.content
-    assert "Use a valid calendar date in YYYY-MM-DD format." in answer.content[0].text
+    assert answer.structuredContent is None
+    diagnostic = "Use a valid calendar date in YYYY-MM-DD format."
+    assert "as_of" in answer.content[0].text
+    assert diagnostic in answer.content[0].text
+    assert cli.returncode == 2
+    assert diagnostic in cli.stderr

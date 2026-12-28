@@ -4,7 +4,7 @@ from typing import Annotated
 import typer
 
 from .core import LookupFailure, lookup
-from .records import CheckoutError, parse_iso_date
+from .records import DATE_INPUT_GUIDANCE, CheckoutError, parse_iso_date
 
 app = typer.Typer(add_completion=False)
 
@@ -21,9 +21,7 @@ def ask(
     try:
         query_date = parse_iso_date(as_of) if as_of is not None else None
     except ValueError as exc:
-        raise typer.BadParameter(
-            "Use a valid calendar date in YYYY-MM-DD format.", param_hint="--as-of"
-        ) from exc
+        raise typer.BadParameter(DATE_INPUT_GUIDANCE, param_hint="--as-of") from exc
 
     try:
         record = lookup(topic, Path.cwd(), query_date)

@@ -5,15 +5,15 @@ from typing import Any
 
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
-from mcp.types import Tool, ToolAnnotations
-from pydantic import BaseModel, ConfigDict, Field
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .core import lookup
-from .records import parse_iso_date
+from .core import LookupFailure, lookup
+from .records import DATE_INPUT_GUIDANCE, CheckoutError, parse_iso_date
 
 
 class DecisionQuery(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     topic: str = Field(description="Decision topic to look up.")
     as_of: str | None = Field(
@@ -25,8 +25,16 @@ class DecisionQuery(BaseModel):
 class DecisionAnswer(BaseModel):
     decision: str
     effective_date: date
-    reason: str | None
+    reason: str | None = Field(
+        description="Recorded reason, or null when the reason was not recorded."
+    )
     source: str
+
+
+def tool_error(diagnostic: str) -> CallToolResult:
+    return CallToolResult(
+        isError=True, content=[TextContent(type="text", text=diagnostic)]
+    )
 
 
 async def serve() -> None:
@@ -44,19 +52,30 @@ async def serve() -> None:
     async def list_tools() -> list[Tool]:
         return [tool]
 
-    @server.call_tool()
-    async def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    @server.call_tool(validate_input=False)
+    async def call_tool(
+        name: str, arguments: dict[str, Any]
+    ) -> dict[str, Any] | CallToolResult:
         if name != tool.name:
-            raise ValueError(f"Unknown tool: {name}")
-        query = DecisionQuery.model_validate(arguments)
+            return tool_error(f"Unknown tool: {name}")
+        try:
+            query = DecisionQuery.model_validate(arguments)
+        except ValidationError as exc:
+            errors = exc.errors()
+            if len(errors) == 1 and errors[0]["loc"] == ("as_of",):
+                return tool_error(f"as_of: {DATE_INPUT_GUIDANCE}")
+            return tool_error(f"Input validation error: {exc}")
         try:
             query_date = (
                 parse_iso_date(query.as_of) if query.as_of is not None else None
             )
-        except ValueError as exc:
-            raise ValueError("Use a valid calendar date in YYYY-MM-DD format.") from exc
+        except ValueError:
+            return tool_error(f"as_of: {DATE_INPUT_GUIDANCE}")
 
-        record = lookup(query.topic, working_directory, query_date)
+        try:
+            record = lookup(query.topic, working_directory, query_date)
+        except (CheckoutError, LookupFailure) as exc:
+            return tool_error(str(exc))
         return DecisionAnswer(
             decision=record.decision,
             effective_date=record.effective_date,

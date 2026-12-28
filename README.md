@@ -55,9 +55,10 @@ This dated call returns the SQLite decision from the demo checkout.
 
 A successful lookup returns `decision`, `effective_date` in YYYY-MM-DD format,
 `reason` (or `null` when the record has no reason), and `source` relative to the
-checkout root. If the lookup fails, the tool returns an MCP error result with a
-diagnostic. Lookups use local ADRs and work offline without API keys once
-installed.
+checkout root. Unsuccessful lookups return `isError: true` with a text
+diagnostic. The diagnostic explains how to correct an invalid date, lists the
+choices for an ambiguous topic, or reports gaps and conflicts in the records.
+Lookups use local ADRs and work offline without API keys once installed.
 
 ## Run the checks
 
