@@ -18,6 +18,10 @@ sample SQLite ADR.
 ask-repo database
 ```
 
+Topic matching ignores letter case. An exact topic match takes priority. A partial
+topic works when it matches one recorded topic, and the command lists the
+choices when several topics match.
+
 The command reads Markdown from `docs/adr/` in the active Git checkout. Once
 installed, lookups work offline and require no API keys or CI configuration.
 Use the [demo ADR](docs/adr/0001-use-sqlite.md) as a starting point for a record in

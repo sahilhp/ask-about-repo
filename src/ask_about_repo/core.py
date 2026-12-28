@@ -1,22 +1,22 @@
 from datetime import date
 from pathlib import Path
 
-from .records import DecisionRecord, find_checkout, load_records
-
-
-class LookupFailure(ValueError):
-    pass
+from .evidence import LookupFailure, select_topic, setup_guidance
+from .records import DecisionRecord, RecordError, find_checkout, load_records
 
 
 def lookup(topic: str, cwd: Path) -> DecisionRecord:
-    records = load_records(find_checkout(cwd))
+    checkout = find_checkout(cwd)
+    try:
+        records = load_records(checkout)
+    except RecordError as exc:
+        raise LookupFailure(f"{exc}\n\n{setup_guidance()}") from exc
+    if not records:
+        raise LookupFailure(f"No decision records found.\n\n{setup_guidance()}")
+    selected_topic = select_topic(topic, (record.topic for record in records))
     matches = [
-        record
-        for record in records
-        if record.topic.casefold() == topic.strip().casefold()
+        record for record in records if record.topic.casefold() == selected_topic
     ]
-    if not matches:
-        raise LookupFailure("No matching decision in this repo")
 
     today = date.today()
     applicable = [record for record in matches if record.effective_date <= today]
