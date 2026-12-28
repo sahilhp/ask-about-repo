@@ -12,7 +12,9 @@ uv tool install .
 ```
 
 Run the command from this checkout or any of its subdirectories to look up the
-decision in effect today. Use `--as-of YYYY-MM-DD` for a historical lookup.
+decision in effect today. The demo switches from SQLite to PostgreSQL on
+March 15, 2026. Use `--as-of YYYY-MM-DD` to see the decision and citation for
+a specific date.
 
 ```bash
 ask-repo database
@@ -26,13 +28,19 @@ choices when several topics match.
 
 The command reads Markdown from `docs/adr/` in the active Git checkout. Once
 installed, lookups work offline and require no API keys or CI configuration.
-Use the [demo ADR](docs/adr/0001-use-sqlite.md) as a starting point for a record in
-your own checkout.
+Use the [SQLite demo ADR](docs/adr/0001-use-sqlite.md) as a template. Each
+record needs a `Topic`, an `Effective date` in YYYY-MM-DD format, and a
+`## Decision` section. You can also record a `Decision date` and a
+`## Reason` section. When replacing a decision, keep the earlier record and
+name its file in `Supersedes`, as in the
+[PostgreSQL demo ADR](docs/adr/0002-use-postgresql.md).
 
-Run the local checks with:
+Run the release checks locally. The suite runs the installed command against
+this checkout and a temporary Git repo.
 
 ```bash
-uv run --locked ruff check
-uv run --locked ruff format --check
-uv run --locked pytest
+uv sync --locked --no-editable
+uv run --no-sync ruff check
+uv run --no-sync ruff format --check
+uv run --no-sync pytest
 ```
