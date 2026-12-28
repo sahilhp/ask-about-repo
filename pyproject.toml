@@ -6,12 +6,14 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "markdown-it-py>=4,<5",
+    "mcp>=1.26,<2",
     "pydantic>=2.10,<3",
     "typer>=0.15,<1",
 ]
 
 [project.scripts]
 ask-repo = "ask_about_repo.cli:main"
+ask-repo-mcp = "ask_about_repo.mcp_server:main"
 
 [dependency-groups]
 dev = [

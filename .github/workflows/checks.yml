@@ -26,5 +26,5 @@ jobs:
         run: uv run --no-sync ruff check
       - name: Check formatting
         run: uv run --no-sync ruff format --check
-      - name: Test the installed CLI
+      - name: Test the installed CLI and MCP server
         run: uv run --no-sync pytest

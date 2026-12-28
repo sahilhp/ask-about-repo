@@ -35,8 +35,23 @@ record needs a `Topic`, an `Effective date` in YYYY-MM-DD format, and a
 name its file in `Supersedes`, as in the
 [PostgreSQL demo ADR](docs/adr/0002-use-postgresql.md).
 
-Run the release checks locally. The suite runs the installed command against
-this checkout and a temporary Git repo.
+## Set up the local MCP server
+
+The same `uv tool install .` command installs `ask-repo-mcp` in a local Python
+environment. Configure your coding agent to launch `ask-repo-mcp` over stdio with
+its working directory inside the Git checkout you want to query. If your client
+needs an absolute command path, use the path reported by
+`command -v ask-repo-mcp` after installation.
+
+Ask the agent to look up the `database` decision. It can call `lookup_decision`
+with `{"topic": "database"}` to get the decision in effect today. The tool
+returns `decision`, `effective_date` in YYYY-MM-DD format, `reason` (or `null`
+when the record has no reason), and `source` relative to the checkout root.
+Lookups use local ADRs and work offline without API keys once installed.
+
+## Run the checks
+
+The suite exercises the installed CLI and MCP server in local Git checkouts.
 
 ```bash
 uv sync --locked --no-editable
