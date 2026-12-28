@@ -8,8 +8,8 @@ from mcp.server.stdio import stdio_server
 from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .core import LookupFailure, lookup
-from .records import DATE_INPUT_GUIDANCE, CheckoutError, parse_iso_date
+from .core import LookupFailure, lookup_in_checkout
+from .records import DATE_INPUT_GUIDANCE, CheckoutError, find_checkout, parse_iso_date
 
 
 class DecisionQuery(BaseModel):
@@ -38,7 +38,12 @@ def tool_error(diagnostic: str) -> CallToolResult:
 
 
 async def serve() -> None:
-    working_directory = Path.cwd()
+    checkout: Path | str
+    try:
+        checkout = find_checkout(Path.cwd())
+    except CheckoutError as exc:
+        checkout = str(exc)
+
     server = Server("ask-about-repo")
     tool = Tool(
         name="lookup_decision",
@@ -72,9 +77,11 @@ async def serve() -> None:
         except ValueError:
             return tool_error(f"as_of: {DATE_INPUT_GUIDANCE}")
 
+        if isinstance(checkout, str):
+            return tool_error(checkout)
         try:
-            record = lookup(query.topic, working_directory, query_date)
-        except (CheckoutError, LookupFailure) as exc:
+            record = lookup_in_checkout(query.topic, checkout, query_date)
+        except LookupFailure as exc:
             return tool_error(str(exc))
         return DecisionAnswer(
             decision=record.decision,

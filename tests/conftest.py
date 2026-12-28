@@ -1,7 +1,7 @@
 import subprocess
 import sysconfig
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -68,3 +68,31 @@ def decision_checkouts(tmp_path):
         encoding="utf-8",
     )
     return demo, mysql
+
+
+@pytest.fixture
+def current_decision_checkout(tmp_path):
+    checkout = tmp_path / "checkout"
+    subprocess.run(["git", "init", "--quiet", checkout], check=True)
+    records = checkout / "docs" / "adr"
+    records.mkdir(parents=True)
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    tomorrow = today + timedelta(days=1)
+    (records / "sqlite.md").write_text(
+        f"# Adopt SQLite\n\nTopic: database\nEffective date: {yesterday}\n\n"
+        "## Decision\n\nUse SQLite.\n",
+        encoding="utf-8",
+    )
+    (records / "postgresql.md").write_text(
+        f"# Adopt PostgreSQL\n\nTopic: database\nEffective date: {today}\n"
+        "Supersedes: sqlite.md\n\n## Decision\n\nUse PostgreSQL.\n"
+        "\n## Reason\n\nSupport concurrent workers.\n",
+        encoding="utf-8",
+    )
+    (records / "mysql.md").write_text(
+        f"# Adopt MySQL\n\nTopic: database\nEffective date: {tomorrow}\n"
+        "Supersedes: postgresql.md\n\n## Decision\n\nUse MySQL.\n",
+        encoding="utf-8",
+    )
+    return checkout, today

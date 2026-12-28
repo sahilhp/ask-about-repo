@@ -53,7 +53,9 @@ def test_mcp_lookup_before_the_first_effective_date_reports_missing_history(
     assert diagnostic == "No recorded decision for this date"
 
 
-def test_mcp_ambiguous_lookup_lists_matching_topics(checkout, lookup_diagnostic):
+def test_mcp_ambiguous_lookup_lists_matching_decision_topics(
+    checkout, lookup_diagnostic
+):
     write_record(
         checkout,
         "recovery.md",
@@ -170,3 +172,14 @@ def test_mcp_server_stays_in_its_checkout_and_recovers_after_a_missing_topic(
     assert_tool_error(missing, cli.stderr.removesuffix("\n"))
     assert not answer.isError, answer.content
     assert answer.structuredContent["source"] == "docs/adr/0002-use-postgresql.md"
+
+
+def test_mcp_without_a_launch_checkout_reports_setup_guidance(tmp_path, mcp_session):
+    async def lookup():
+        async with mcp_session(tmp_path) as session:
+            assert [tool.name for tool in (await session.list_tools()).tools] == [
+                "lookup_decision"
+            ]
+            return await session.call_tool("lookup_decision", {"topic": "database"})
+
+    assert_tool_error(asyncio.run(lookup()), "Run ask-repo from inside a Git checkout.")

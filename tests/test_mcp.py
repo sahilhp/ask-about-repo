@@ -1,32 +1,11 @@
 import asyncio
-import subprocess
-from datetime import date, timedelta
 
 
-def test_installed_mcp_returns_todays_cited_decision(tmp_path, mcp_session):
-    checkout = tmp_path / "checkout"
-    subprocess.run(["git", "init", "--quiet", checkout], check=True)
+def test_installed_mcp_returns_todays_cited_decision(
+    current_decision_checkout, mcp_session
+):
+    checkout, today = current_decision_checkout
     records = checkout / "docs" / "adr"
-    records.mkdir(parents=True)
-    today = date.today()
-    yesterday = today - timedelta(days=1)
-    tomorrow = today + timedelta(days=1)
-    (records / "sqlite.md").write_text(
-        f"# Adopt SQLite\n\nTopic: database\nEffective date: {yesterday}\n\n"
-        "## Decision\n\nUse SQLite.\n",
-        encoding="utf-8",
-    )
-    (records / "postgresql.md").write_text(
-        f"# Adopt PostgreSQL\n\nTopic: database\nEffective date: {today}\n"
-        "Supersedes: sqlite.md\n\n## Decision\n\nUse PostgreSQL.\n"
-        "\n## Reason\n\nSupport concurrent workers.\n",
-        encoding="utf-8",
-    )
-    (records / "mysql.md").write_text(
-        f"# Adopt MySQL\n\nTopic: database\nEffective date: {tomorrow}\n"
-        "Supersedes: postgresql.md\n\n## Decision\n\nUse MySQL.\n",
-        encoding="utf-8",
-    )
 
     def checkout_contents():
         return {

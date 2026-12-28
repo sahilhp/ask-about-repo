@@ -1,6 +1,5 @@
 import asyncio
 import subprocess
-from datetime import date, timedelta
 
 import pytest
 
@@ -142,36 +141,18 @@ def test_records_stay_in_the_active_checkout_at_nested_boundaries(
     assert "foreign.md" not in answer.stderr
 
 
-def test_undated_query_uses_today(tmp_path, ask_repo):
-    subprocess.run(["git", "init", "--quiet", tmp_path], check=True)
-    records = tmp_path / "docs" / "adr"
-    records.mkdir(parents=True)
-    today = date.today()
-    yesterday = today - timedelta(days=1)
-    tomorrow = today + timedelta(days=1)
-    (records / "sqlite.md").write_text(
-        f"# Adopt SQLite\n\nTopic: database\nEffective date: {yesterday}\n\n"
-        "## Decision\n\nUse SQLite.\n",
-        encoding="utf-8",
-    )
-    (records / "postgresql.md").write_text(
-        f"# Adopt PostgreSQL\n\nTopic: database\nEffective date: {today}\n"
-        "Supersedes: sqlite.md\n\n## Decision\n\nUse PostgreSQL.\n",
-        encoding="utf-8",
-    )
-    (records / "mysql.md").write_text(
-        f"# Adopt MySQL\n\nTopic: database\nEffective date: {tomorrow}\n"
-        "Supersedes: postgresql.md\n\n## Decision\n\nUse MySQL.\n",
-        encoding="utf-8",
-    )
+def test_installed_cli_uses_today_for_an_undated_query(
+    current_decision_checkout, ask_repo
+):
+    checkout, today = current_decision_checkout
 
-    answer = ask_repo(tmp_path, "database")
+    answer = ask_repo(checkout, "database")
 
     assert answer.returncode == 0, answer.stderr
     assert answer.stdout.splitlines() == [
         "Decision: Use PostgreSQL.",
         f"Effective date: {today}",
-        "Reason: Reason not recorded",
+        "Reason: Support concurrent workers.",
         "Source: docs/adr/postgresql.md",
     ]
 
@@ -201,6 +182,51 @@ def test_installed_mcp_keeps_dated_decisions_in_the_launch_checkout(
     asyncio.run(lookup())
 
 
+def test_installed_mcp_keeps_its_launch_checkout_when_a_nested_checkout_appears(
+    decision_checkouts, mcp_session
+):
+    _, checkout = decision_checkouts
+    launch_directory = checkout / "workspace"
+    launch_directory.mkdir()
+    query = {"topic": "database", "as_of": "2026-03-15"}
+
+    async def lookup():
+        async with mcp_session(launch_directory) as session:
+            before = await session.call_tool("lookup_decision", query)
+            assert not before.isError, before.content
+            assert before.structuredContent == MYSQL_ANSWER
+
+            await asyncio.to_thread(
+                subprocess.run, ["git", "init", "--quiet", launch_directory], check=True
+            )
+            nested_records = launch_directory / "docs" / "adr"
+            nested_records.mkdir(parents=True)
+            (nested_records / "sqlite.md").write_text(
+                "# Adopt SQLite\n\nTopic: database\nEffective date: 2026-01-10\n"
+                "\n## Decision\n\nUse SQLite.\n",
+                encoding="utf-8",
+            )
+            after = await session.call_tool("lookup_decision", query)
+            assert not after.isError, after.content
+            assert after.structuredContent == MYSQL_ANSWER
+
+            record = checkout / MYSQL_ANSWER["source"]
+            record.write_text(
+                record.read_text(encoding="utf-8").replace(
+                    MYSQL_ANSWER["reason"], "Match the production database engine."
+                ),
+                encoding="utf-8",
+            )
+            edited = await session.call_tool("lookup_decision", query)
+            assert not edited.isError, edited.content
+            assert edited.structuredContent == {
+                **MYSQL_ANSWER,
+                "reason": "Match the production database engine.",
+            }
+
+    asyncio.run(lookup())
+
+
 def test_installed_mcp_rejects_a_checkout_argument(decision_checkouts, mcp_session):
     demo, mysql = decision_checkouts
 
@@ -221,7 +247,7 @@ def test_installed_mcp_rejects_a_checkout_argument(decision_checkouts, mcp_sessi
     asyncio.run(lookup())
 
 
-def test_installed_mcp_returns_the_cited_decision_when_the_reason_is_unrecorded(
+def test_installed_mcp_returns_the_cited_decision_without_a_recorded_reason(
     decision_checkouts, mcp_session
 ):
     _, mysql = decision_checkouts
