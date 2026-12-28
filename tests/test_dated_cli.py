@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -47,10 +48,11 @@ def test_supersession_starts_on_the_successor_effective_date(checkout, ask_repo)
 @pytest.mark.parametrize("query_date", ["2026-02-30", "20260314", "2026-3-14", ""])
 def test_invalid_query_date_explains_expected_format(checkout, ask_repo, query_date):
     result = ask_repo(checkout, "database", "--as-of", query_date)
+    diagnostic = re.sub(r"\x1b\[[0-9;]*m", "", result.stderr)
 
     assert result.returncode == 2
-    assert "--as-of" in result.stderr
-    assert "YYYY-MM-DD" in result.stderr
+    assert "--as-of" in diagnostic
+    assert "YYYY-MM-DD" in diagnostic
     assert result.stdout == ""
 
 
