@@ -1,11 +1,8 @@
 from datetime import date
 from itertools import groupby, pairwise
 
+from .evidence import LookupFailure
 from .records import DecisionRecord, InvalidRecord
-
-
-class LookupFailure(ValueError):
-    pass
 
 
 def resolve_history(
