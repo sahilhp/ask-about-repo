@@ -1,12 +1,11 @@
 import shutil
 import subprocess
-import sysconfig
 from pathlib import Path
 
 DEMO_RECORD = Path("docs/adr/0001-use-sqlite.md")
 
 
-def test_installed_cli_cites_sqlite_from_a_checkout_subdirectory(tmp_path):
+def test_installed_cli_cites_sqlite_from_a_checkout_subdirectory(tmp_path, ask_repo):
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     subprocess.run(["git", "init", "--quiet", checkout], check=True)
@@ -16,14 +15,7 @@ def test_installed_cli_cites_sqlite_from_a_checkout_subdirectory(tmp_path):
     shutil.copyfile(project / DEMO_RECORD, record)
     subprocess.run(["git", "-C", checkout, "add", "."], check=True)
 
-    command = Path(sysconfig.get_path("scripts")) / "ask-repo"
-    result = subprocess.run(
-        [command, "database"],
-        cwd=record.parent,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = ask_repo(record.parent, "database", "--as-of", "2026-01-10")
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [

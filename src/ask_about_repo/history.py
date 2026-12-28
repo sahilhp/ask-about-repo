@@ -15,9 +15,7 @@ def resolve_history(
         and (record.effective_date is None or record.effective_date <= query_date)
     ]
     if invalid:
-        raise LookupFailure(
-            "\n".join(f"{record.source}: {record.message}" for record in invalid)
-        )
+        raise LookupFailure("\n".join(record.diagnostic for record in invalid))
 
     applicable = sorted(
         (
