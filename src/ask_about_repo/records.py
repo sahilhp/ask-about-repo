@@ -1,5 +1,6 @@
 import os
 import subprocess
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from re import fullmatch
@@ -13,8 +14,12 @@ class CheckoutError(ValueError):
     pass
 
 
-class RecordError(ValueError):
-    pass
+@dataclass(frozen=True)
+class InvalidRecord:
+    source: Path
+    message: str
+    topic: str | None = None
+    effective_date: date | None = None
 
 
 class DecisionRecord(BaseModel):
@@ -23,13 +28,18 @@ class DecisionRecord(BaseModel):
     decision: str = Field(min_length=1)
     reason: str | None = None
     source: Path
+    supersedes: str | None = None
 
     @field_validator("effective_date", mode="before")
     @classmethod
     def validate_effective_date(cls, value: str) -> date:
-        if not fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-            raise ValueError("Use YYYY-MM-DD for Effective date")
-        return date.fromisoformat(value)
+        return parse_iso_date(value)
+
+
+def parse_iso_date(value: str) -> date:
+    if not fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("Use YYYY-MM-DD")
+    return date.fromisoformat(value)
 
 
 def find_checkout(cwd: Path) -> Path:
@@ -57,22 +67,24 @@ def find_checkout(cwd: Path) -> Path:
     return Path(result.stdout.rstrip("\n"))
 
 
-def load_records(checkout: Path) -> list[DecisionRecord]:
+def load_records(checkout: Path) -> list[DecisionRecord | InvalidRecord]:
     records = []
     for path in sorted((checkout / ADR_DIRECTORY).glob("*.md")):
         if not path.is_file() or not path.resolve().is_relative_to(checkout):
             continue
         source = path.relative_to(checkout)
         try:
-            records.append(parse_record(path.read_text(encoding="utf-8"), source))
-        except (OSError, UnicodeError, ValidationError) as exc:
-            raise RecordError(
-                f"Unable to read a compatible decision record in {source}."
-            ) from exc
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            records.append(
+                InvalidRecord(source, "Make the file readable as UTF-8 Markdown.")
+            )
+        else:
+            records.append(parse_record(text, source))
     return records
 
 
-def parse_record(text: str, source: Path) -> DecisionRecord:
+def parse_record(text: str, source: Path) -> DecisionRecord | InvalidRecord:
     metadata = {}
     sections: dict[str, list[str]] = {}
     heading = ""
@@ -86,10 +98,26 @@ def parse_record(text: str, source: Path) -> DecisionRecord:
             label, separator, value = line.partition(":")
             if separator:
                 metadata[label.strip().casefold()] = value.strip()
-    return DecisionRecord(
-        topic=metadata.get("topic", ""),
-        effective_date=metadata.get("effective date", ""),
-        decision="\n".join(sections.get("decision", [])).strip(),
-        reason="\n".join(sections.get("reason", [])).strip() or None,
-        source=source,
-    )
+    topic = metadata.get("topic", "")
+    effective_date = metadata.get("effective date", "")
+    try:
+        return DecisionRecord(
+            topic=topic,
+            effective_date=effective_date,
+            decision="\n".join(sections.get("decision", [])).strip(),
+            reason="\n".join(sections.get("reason", [])).strip() or None,
+            source=source,
+            supersedes=metadata.get("supersedes"),
+        )
+    except ValidationError as exc:
+        corrections = {
+            "topic": "Add a Topic.",
+            "effective_date": "Set Effective date to a valid date in YYYY-MM-DD format.",
+            "decision": "Add a Decision section with decision text.",
+        }
+        errors = [error["loc"][0] for error in exc.errors()]
+        messages = " ".join(corrections[field] for field in errors)
+        known_date = (
+            None if "effective_date" in errors else parse_iso_date(effective_date)
+        )
+        return InvalidRecord(source, messages, topic or None, known_date)
